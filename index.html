@@ -149,6 +149,7 @@
         <div><span class="eyebrow">05 / Start a project</span><h2>Let's build<br>something <span class="accent">great.</span></h2><p class="sub">Have a business idea, need a website or want to simplify a workflow? Tell us what you're looking for and start the conversation.</p><a class="ig-contact ig-link" href="https://www.instagram.com/your_coder.in?knvt=Z2lza2R2d3ExMXd5" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#instagram"/></svg><span><small>Connect on Instagram</small><strong>@your_coder.in</strong></span><svg class="icon icon-sm" aria-hidden="true"><use href="#diagonal"/></svg></a><div style="margin-top:12px"><a class="ig-contact" href="https://wa.me/916385059228" target="_blank" rel="noopener noreferrer" aria-label="Chat with Your Coder on WhatsApp at +91 63850 59228"><svg class="icon" aria-hidden="true" style="color:#25D366"><use href="#whatsapp"/></svg><span><small>Chat on WhatsApp</small><strong>+91 63850 59228</strong></span><svg class="icon icon-sm" aria-hidden="true"><use href="#diagonal"/></svg></a></div></div>
         <div>
           <form id="enquiry-form">
+            <div hidden aria-hidden="true"><input type="text" name="website_check" tabindex="-1" autocomplete="off"></div>
             <div class="form-grid">
               <div class="field"><label for="name">Your name *</label><input id="name" name="name" type="text" placeholder="Full name" autocomplete="name" maxlength="100" required></div>
               <div class="field"><label for="business">Business name</label><input id="business" name="business" type="text" placeholder="Your business" autocomplete="organization" maxlength="120"></div>
@@ -156,16 +157,14 @@
               <div class="field full"><label for="budget">Estimated budget (optional)</label><select id="budget" name="budget"><option value="">Select a budget range</option><option>Below ₹5,000</option><option>₹5,000 – ₹10,000</option><option>₹10,000 – ₹25,000</option><option>₹25,000 and above</option><option>Let's discuss</option></select></div>
               <div class="field full"><label for="message">Tell us about your project *</label><textarea id="message" name="message" placeholder="What would you like to build? Include any features or design ideas." maxlength="2000" required></textarea></div>
             </div>
-            <button class="btn btn-primary form-submit" type="submit">Prepare Instagram enquiry <svg class="icon icon-sm" aria-hidden="true"><use href="#arrow"/></svg></button>
-            <p class="form-note">This form prepares a message for you to copy and send via Instagram DM. It does not send or store your details automatically.</p>
+            <button class="btn btn-primary form-submit" type="submit"><span id="submit-label">Submit Enquiry</span> <svg class="icon icon-sm" aria-hidden="true"><use href="#arrow"/></svg></button>
+            <p class="form-note">Include your email or phone in the project details so we can respond. Your enquiry will be shared with Your Coder through our notification service. Please do not include sensitive information.</p>
           </form>
-          <div id="draft" class="draft" hidden>
-            <h3>Your enquiry is ready.</h3><p class="form-note">Copy the message below, open Instagram, then paste and send it as a direct message to @your_coder.in.</p>
-            <label for="draft-message" class="field" style="margin-top:10px">Enquiry message</label><textarea id="draft-message" readonly></textarea>
-            <div class="draft-actions"><button type="button" id="copy-message" class="btn btn-ghost">Copy message</button><a class="btn btn-primary ig-link" href="https://www.instagram.com/your_coder.in?knvt=Z2lza2R2d3ExMXd5" target="_blank" rel="noopener noreferrer">Open Instagram <svg class="icon icon-sm" aria-hidden="true"><use href="#diagonal"/></svg></a></div>
-            <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
+          <div id="draft" class="draft" hidden role="status" aria-live="polite">
+            <h3 id="enquiry-status-title"></h3><p id="enquiry-status-message" class="form-note"></p>
+            <div id="enquiry-actions" class="draft-actions" style="display:none"><a id="send-whatsapp" class="btn btn-primary" href="https://wa.me/916385059228" target="_blank" rel="noopener noreferrer">Open WhatsApp <svg class="icon icon-sm" aria-hidden="true"><use href="#diagonal"/></svg></a></div>
           </div>
-          <noscript><style>#enquiry-form{display:none}</style><p class="form-note">JavaScript is disabled. Please contact @your_coder.in directly using the Instagram link.</p></noscript>
+          <noscript><style>#enquiry-form{display:none}</style><p class="form-note">JavaScript is disabled. Please contact us using the existing Instagram or WhatsApp link.</p></noscript>
         </div>
       </div>
     </section>
@@ -204,60 +203,90 @@
       if (event.key === 'Escape' && navLinks.classList.contains('open')) { setMenu(false); menuButton.focus(); }
     });
     window.matchMedia('(max-width: 760px)').addEventListener('change', () => setMenu(false));
-    // Build an enquiry draft locally. No data is sent to a server.
+    // Paste the deployed Google Apps Script web app /exec URL here.
+    // Keep all WhatsApp API credentials in Apps Script Script Properties, never in this file.
+    const ENQUIRY_API_URL = 'PASTE_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE';
     const form = document.getElementById('enquiry-form');
-    const draft = document.getElementById('draft');
-    const draftMessage = document.getElementById('draft-message');
-    const copyStatus = document.getElementById('copy-status');
-    form.addEventListener('submit', event => {
-      event.preventDefault();
+    const submitButton = form.querySelector('button[type="submit"]');
+    const submitLabel = document.getElementById('submit-label');
+    const statusBox = document.getElementById('draft');
+    const statusTitle = document.getElementById('enquiry-status-title');
+    const statusMessage = document.getElementById('enquiry-status-message');
+    const actions = document.getElementById('enquiry-actions');
+    const whatsappLink = document.getElementById('send-whatsapp');
+    let submitting = false;
+    function showStatus(title, message, showWhatsApp = false) {
+      statusTitle.textContent = title;
+      statusMessage.textContent = message;
+      actions.style.display = showWhatsApp ? 'flex' : 'none';
+      statusBox.hidden = false;
+    }
+    function getEnquiry() {
       const fields = new FormData(form);
-      const name = String(fields.get('name') || '').trim();
-      const description = String(fields.get('message') || '').trim();
-      if (!name || !description) {
-        const field = !name ? document.getElementById('name') : document.getElementById('message');
+      const data = Object.fromEntries([...fields].map(([key, value]) => [key, String(value).trim()]));
+      if (!data.name || !data.message) {
+        const field = document.getElementById(!data.name ? 'name' : 'message');
         field.setCustomValidity('Please enter a value, not only spaces.');
         field.reportValidity();
         field.addEventListener('input', () => field.setCustomValidity(''), {once:true});
+        return null;
+      }
+      data.business = data.business || 'Not specified';
+      data.budget = data.budget || 'Open to discussion';
+      return data;
+    }
+    function prepareWhatsApp(data) {
+      const text = ['Hi Your Coder!', 'New project enquiry', '', 'Name: ' + data.name,
+        'Business: ' + data.business, 'Service: ' + data.service, 'Budget: ' + data.budget,
+        '', 'Project details:', data.message].join('\n');
+      whatsappLink.href = 'https://wa.me/916385059228?text=' + encodeURIComponent(text);
+    }
+    function setSubmitting(value) {
+      submitting = value;
+      submitButton.disabled = value;
+      submitLabel.textContent = value ? 'Submitting...' : 'Submit Enquiry';
+      form.setAttribute('aria-busy', String(value));
+    }
+    let lastPayload = '';
+    let requestId = '';
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submitting) return;
+      const data = getEnquiry();
+      if (!data || data.website_check) return;
+      prepareWhatsApp(data);
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(ENQUIRY_API_URL)) {
+        showStatus('Online enquiry is not configured yet.', 'Please contact us on WhatsApp to send your enquiry.', true);
         return;
       }
-      const business = String(fields.get('business') || '').trim() || 'Not specified';
-      const budget = fields.get('budget') || 'Open to discussion';
-      draftMessage.value = [
-        'Hi Your Coder!',
-        '',
-        'I would like to discuss a freelance development project.',
-        '',
-        'Name: ' + name,
-        'Business: ' + business,
-        'Service: ' + fields.get('service'),
-        'Budget: ' + budget,
-        '',
-        'Project details:',
-        description,
-        '',
-        'Please let me know how we can get started. Thank you!'
-      ].join('\n');
-      copyStatus.textContent = '';
-      draft.hidden = false;
-      draftMessage.focus({preventScroll:true});
-      draft.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'nearest'});
-    });
-    // Clipboard may be unavailable on some local files or older browsers.
-    document.getElementById('copy-message').addEventListener('click', async () => {
+      const payloadKey = JSON.stringify(data);
+      if (lastPayload !== payloadKey || !requestId) {
+        requestId = crypto.randomUUID();
+        lastPayload = payloadKey;
+      }
+      setSubmitting(true);
+      showStatus('Submitting your enquiry...', 'Please keep this page open until we receive a response.');
       try {
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(draftMessage.value);
-          copyStatus.textContent = 'Copied. Open Instagram and paste your message.';
-          return;
+        const response = await fetch(ENQUIRY_API_URL, {
+          method: 'POST', credentials: 'omit', redirect: 'follow',
+          headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+          body: JSON.stringify({...data, requestId})
+        });
+        if (!response.ok) throw new Error('Request failed');
+        const result = await response.json();
+        if (result.emailAccepted === true && result.whatsappAccepted === true) {
+          showStatus('Thank you! Enquiry submitted.', 'Your enquiry was accepted for email and WhatsApp notification. We will be in touch.');
+          form.reset(); lastPayload = ''; requestId = '';
+        } else if (result.emailAccepted === true || result.whatsappAccepted === true) {
+          showStatus('Thank you! Enquiry submitted.', 'One notification channel accepted your enquiry. If you need to follow up, contact us on WhatsApp.', true);
+          form.reset(); lastPayload = ''; requestId = '';
+        } else {
+          showStatus('Could not confirm your enquiry.', 'Please try again later or send your enquiry directly on WhatsApp.', true);
+          if (result.retryable === true) { lastPayload = ''; requestId = ''; }
         }
-      } catch (error) { /* Fall back to selecting the message. */ }
-      draftMessage.focus();
-      draftMessage.select();
-      try {
-        if (document.execCommand('copy')) { copyStatus.textContent = 'Copied. Open Instagram and paste your message.'; return; }
-      } catch (error) { /* Manual copy is always available. */ }
-      copyStatus.textContent = 'Message selected. Press Ctrl+C (or use Copy on your phone).';
+      } catch (error) {
+        showStatus('Submission status could not be verified.', 'Your enquiry may have been received. You can retry the same details or contact us directly on WhatsApp.', true);
+      } finally { setSubmitting(false); }
     });
     // Keep the footer year current.
     document.getElementById('year').textContent = new Date().getFullYear();
